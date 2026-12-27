@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Imprimir etiquetas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1c1c1c;color:#fff;font:17px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:24px 16px}h1{font-size:28px;line-height:1.1;margin:0 0 16px}
+canvas{width:100%;height:auto;display:block;border-radius:10px;background:#fff}
+section{margin-bottom:22px}.cop{display:flex;gap:8px;align-items:center;margin-top:10px}.cop label{font-weight:600;margin-right:6px}button.p{width:52px;min-height:48px;margin:0;background:#fff;font-size:24px}
+input{font:inherit;text-align:center;width:80px;min-height:48px;padding:8px 12px;border-radius:10px;border:1px solid #777;background:#fff;color:#14171a}
+#b{position:sticky;bottom:10px;box-shadow:0 4px 18px #000}button{font:inherit;font-size:20px;font-weight:700;width:100%;min-height:60px;margin-top:18px;border:0;border-radius:12px;background:#F66C18;color:#14171a}
+button:disabled{opacity:.55}:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.sec[aria-pressed="true"]{background:#fff1e6;color:#14171a;border-color:#F66C18}.sec{background:transparent;color:#fff;border:2px solid #777;font-size:17px;min-height:50px;margin:0 0 16px}#st{min-height:3em;margin:16px 0}#st.mal{color:#ff9d94}.nota{color:#c9ced1;font-size:15px}.nota ol{padding-left:20px;margin:6px 0}summary{cursor:pointer;padding:10px 0}
+</style></head><body><main>
+<h1 id="t">Imprimir etiqueta</h1><div id="ls"></div>
+<button id="b" type="button">Imprimir</button><p id="st" role="status"></p>
+<button id="otra" type="button" class="sec">Volver a elegir la impresora</button>
+<section class="nota"><b>La primera vez</b><ol><li>En los ajustes de Bluetooth de la tablet, empareja la impresora (su nombre empieza por Q y sale en su pantalla). Si pide un código, prueba 0000 o 1234.</li><li>Vuelve aquí, pulsa Imprimir y elígela en la lista.</li></ol>
+<p>Cierra antes Print Master y la aplicación del PC: la impresora solo admite una conexión. Papel de 50 x 30 mm.</p></section>
+<details class="nota"><summary>Sale una etiqueta en blanco o cortada</summary><p>Elige un ajuste y pulsa Imprimir. Se guarda en esta tablet.</p><div id="ajs" class="cop"><button type="button" class="sec" data-a="1">Ajuste 1</button><button type="button" class="sec" data-a="2">Ajuste 2</button><button type="button" class="sec" data-a="3">Ajuste 3</button></div></details>
+<details class="nota"><summary>No imprime</summary><p id="via"></p><button id="cambia" type="button" class="sec">Probar con la otra conexión</button></details>
+<p class="nota">Versión 5</p>
+</main><script>
+const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,"0"),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const fmt=d=>pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear(),hhmm=t=>{const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
+const LETRA="DLMXJVS",DIAS=["DOM","LUN","MAR","MIÉ","JUE","VIE","SÁB"];
+function drawLabel(L,S){
+  const c=document.createElement("canvas");c.width=400*S;c.height=240*S;const x=c.getContext("2d");x.scale(S,S);
+  const F=(s,b)=>x.font=(b?"bold ":"")+s+"px Arial, Helvetica, sans-serif";
+  const fit=(t,w,s,b,min)=>{F(s,b);while(x.measureText(t).width>w&&s>min)F(--s,b);while(x.measureText(t).width>w&&t.length>2)t=t.slice(0,-2)+"…";return t};
+  x.fillStyle="#fff";x.fillRect(0,0,400,240);x.fillStyle="#000";x.textBaseline="middle";
+  x.fillRect(16,10,368,34);x.fillStyle="#fff";F(23,1);x.fillText(fit(L.tn.toUpperCase(),190,23,1,13),24,28);
+  x.textAlign="right";x.fillText(fit(L.cons,152,18,1,12),376,28);x.textAlign="left";x.fillStyle="#000";
+  // Nombre: una línea grande o dos más pequeñas
+  F(36,1);let one=36;while(x.measureText(L.prod).width>368&&one>27)F(--one,1);
+  if(x.measureText(L.prod).width<=368)x.fillText(L.prod,16,78);
+  else{let s=28,a,b;for(;s>=18;s--){F(s,1);a="";b="";for(const w of L.prod.split(/\s+/)){if(!b&&x.measureText((a+" "+w).trim()).width<=368)a=(a+" "+w).trim();else b=(b+" "+w).trim()}if(a&&x.measureText(b).width<=368)break}
+    if(!a){a=b;b=""}x.fillText(fit(a,368,Math.max(s,18),1,18),16,64);if(b)x.fillText(fit(b,368,Math.max(s,18),1,18),16,94)}
+  const d=new Date(L.desde),[y,m,dd]=L.cad.split("-").map(Number),wd=new Date(y,m-1,dd).getDay();
+  // Día en que caduca, en grande
+  x.fillRect(16,114,80,90);x.fillStyle="#fff";x.textAlign="center";F(62,1);x.fillText(LETRA[wd],56,151);F(17,1);x.fillText(DIAS[wd],56,190);x.textAlign="left";x.fillStyle="#000";
+  x.fillText(fit(L.tn+": "+fmt(d)+" "+hhmm(L.desde),276,20,0,12),108,125);
+  F(19,1);x.fillText("CADUCA",108,151);
+  x.fillText(fit(pad(dd)+"/"+pad(m)+"/"+(L.cadh?String(y).slice(2)+" "+L.cadh:y),276,46,1,24),108,184);
+  const lo=L.lote?"Lote: "+L.lote:"";if(lo)x.fillText(fit(lo,190,18,0,12),16,222);
+  const re="Resp.: "+L.resp;x.textAlign=lo?"right":"left";x.fillText(fit(re,lo?168:368,18,0,12),lo?384:16,222);
+  return c}
+
+// Las etiquetas llegan en la dirección, detrás de #. Esa parte no se envía al servidor.
+function leer(){try{const s=atob(location.hash.slice(1).replace(/-/g,"+").replace(/_/g,"/")),o=JSON.parse(new TextDecoder().decode(Uint8Array.from(s,c=>c.charCodeAt(0))));
+  return(Array.isArray(o)?o:[o]).filter(o=>o&&typeof o.prod==="string"&&/^\d{4}-\d\d-\d\d$/.test(o.cad)&&o.desde>0).map(o=>({prod:o.prod,tn:String(o.tn||"Etiqueta"),cons:String(o.cons||""),lote:String(o.lote||""),resp:String(o.resp||""),desde:o.desde,cad:o.cad,cadh:/^\d\d:\d\d$/.test(o.cadh)?o.cadh:"",n:Math.min(50,Math.max(1,parseInt(o.n)||1))}))}catch(e){return[]}}
+let LS=[];const total=()=>LS.reduce((a,l)=>a+l.n,0);
+function ver(){LS=leer();const pr=!LS.length;if(pr)LS=[{prod:"PRUEBA",tn:"Prueba",cons:"NO USAR",lote:"",desde:Date.now(),cad:"2000-01-01",cadh:"",resp:"Prueba",n:1}];
+  $("t").textContent=pr?"Etiqueta de prueba":"Imprimir etiquetas";const w=$("ls");w.textContent="";
+  LS.forEach((l,i)=>{const d=document.createElement("section"),c=drawLabel(l,3),r=document.createElement("div"),n=document.createElement("input"),t=document.createElement("label");c.setAttribute("role","img");c.setAttribute("aria-label",l.prod);
+    r.className="cop";t.textContent="Copias";t.htmlFor=n.id="n"+i;n.type="number";n.min=1;n.max=50;n.inputMode="numeric";n.value=l.n;
+    const p=(s,k,a)=>{const b=document.createElement("button");b.type="button";b.className="p";b.textContent=s;b.setAttribute("aria-label",a);b.onclick=()=>{l.n=n.value=Math.min(50,Math.max(1,l.n+k));boton()};return b};
+    n.onchange=()=>{l.n=n.value=Math.min(50,Math.max(1,parseInt(n.value)||1));boton()};r.append(t,p("−",-1,"Una copia menos"),n,p("+",1,"Una copia más"));d.append(c,r);w.append(d)});boton()}
+const boton=()=>$("b").textContent="Imprimir ("+total()+")";
+// Papel de 50 x 30 mm. La imagen es algo más corta que la etiqueta para no pisar el hueco: si lo pisa, la impresora salta otra en blanco.
+const AJ={1:{h:224,pie:true},2:{h:224,pie:false},3:{h:208,pie:true}};
+let aj=1;
+function puntos(L){const H=AJ[aj].h,o=document.createElement("canvas");o.width=384;o.height=H;const x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,384,H);x.drawImage(drawLabel(L,1),8,7,384,224,0,0,384,H);
+  const d=x.getImageData(0,0,384,H).data,r=new Uint8Array(48*H);for(let i=0;i<384*H;i++)if((d[i*4]+d[i*4+1]+d[i*4+2])/3<150)r[i>>3]|=128>>(i&7);return r}
+// Dos conexiones: "serie" (Bluetooth clásico, impresora emparejada en los ajustes) y "ble". Se recuerda la última que imprimió.
+const lee=k=>{try{return localStorage.getItem(k)}catch(e){return null}},pon=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const hayS=!!navigator.serial,hayB=!!navigator.bluetooth;
+if(AJ[lee("ajuste")])aj=Number(lee("ajuste"));
+let via=lee("via");if(!(via==="serie"&&hayS||via==="ble"&&hayB))via=hayS?"serie":"ble";
+let port=null,dev=null,ch=null,rx=[],aviso="";
+const FIN="26,15,12",CAN="26,11,184";
+const oye=u=>{rx.push(...u);if(rx.length>400)rx=rx.slice(-200)};
+async function respuesta(ms){for(const t=Date.now();Date.now()-t<ms;await wait(60)){const s=","+rx.join(",")+",";if(s.includes(","+FIN+","))return"fin";if(s.includes(","+CAN+","))return"cancelada"}return""}
+async function abreSerie(nueva){
+  aviso="";
+  if(nueva&&port){const p=port;port=null;try{await p.forget()}catch(e){}}
+  if(!port&&!nueva)port=(await navigator.serial.getPorts())[0]||null;
+  if(!port)port=await navigator.serial.requestPort();
+  if(port.writable)return;
+  decir("Conectando con la impresora…");
+  for(let k=0;;k++){try{await port.open({baudRate:115200,bufferSize:4096});break}catch(e){if(k===2)throw e;await wait(1500)}}
+  const r=port.readable.getReader();(async()=>{try{for(;;){const{value,done}=await r.read();if(done)break;oye(value)}}catch(e){}finally{r.releaseLock()}})();await wait(400)}
+async function abreBle(nueva){
+  if(nueva){dev=null;ch=null}if(dev&&dev.gatt.connected&&ch)return;
+  if(!dev)dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"Q"},{namePrefix:"M110"},{namePrefix:"Phomemo"},{services:[0xff00]}],optionalServices:[0xff00]});
+  decir("Conectando con "+(dev.name||"la impresora")+"…");
+  for(let k=0;;k++){try{const s=await(await dev.gatt.connect()).getPrimaryService(0xff00);ch=await s.getCharacteristic(0xff02);
+      try{const n=await s.getCharacteristic(0xff03);n.addEventListener("characteristicvaluechanged",e=>oye(new Uint8Array(e.target.value.buffer)));await n.startNotifications();aviso=""}catch(e){aviso=e.message}
+      await wait(300);return}catch(e){ch=null;if(k===2)throw e;await wait(1200)}}}
+async function manda(u){
+  if(via==="serie"){const w=port.writable.getWriter();try{for(let i=0;i<u.length;i+=1024)await w.write(u.slice(i,i+1024))}finally{w.releaseLock()}return}
+  for(let i=0;i<u.length;i+=128){const c=u.slice(i,i+128);if(ch.properties.write)await ch.writeValueWithResponse(c);else{await ch.writeValueWithoutResponse(c);await wait(20)}}}
+async function una(p){
+  rx=[];for(const c of[[27,78,13,5],[27,78,4,10],[31,17,10]]){await manda(Uint8Array.from(c));await wait(40)}   // velocidad, intensidad, papel con separación
+  const t=new Uint8Array(8+p.length);t.set([29,118,48,0,48,0,AJ[aj].h,0]);t.set(p,8);await manda(t);
+  await wait(300);if(AJ[aj].pie)await manda(Uint8Array.from([31,240,5,0,31,240,3,0]));const r=await respuesta(AJ[aj].pie?6000:3500)||(AJ[aj].pie?"":"fin");if(r==="cancelada")throw new Error("la impresora ha cancelado la etiqueta (revisa papel y tapa)");await wait(400);return r}
+const decir=(t,mal)=>{$("st").textContent=t;$("st").className=mal?"mal":""};
+const imprimir=async nueva=>{const bs=["b","otra","cambia"];bs.forEach(x=>$(x).disabled=true);
+  const n=total();let i=0,ok=0;
+  try{await(via==="serie"?abreSerie(nueva):abreBle(nueva));
+    for(const l of LS){const p=puntos(l),k=l.n;for(let c=0;c<k;c++){decir("Imprimiendo "+(i+1)+" de "+n+": "+l.prod);if(await una(p))ok++;i++}}
+    if(ok){pon("via",via);decir(ok===n?(n===1?"Etiqueta impresa.":n+" etiquetas impresas."):"Impresas "+ok+" de "+n+". Comprueba las que han salido.",ok<n)}
+    else decir("Se han enviado los datos, pero la impresora no ha contestado. Si no ha salido la etiqueta, abre «No imprime» y prueba la otra conexión."+(aviso?" Detalle: "+aviso:""),true)}
+  catch(e){const s=via==="serie";decir(e.name==="NotFoundError"?(s?"No se ha elegido la impresora. Si la lista está vacía, emparéjala antes en los ajustes de Bluetooth de la tablet.":"No se ha elegido ninguna impresora."):"No se pudo imprimir"+(i?" (enviadas "+i+" de "+n+")":"")+". Apaga y enciende la impresora, comprueba que no la usa otro aparato y vuelve a intentarlo. Detalle: "+e.name+": "+e.message,true);if(s){const p=port;if(p)try{await p.close()}catch(z){}}}
+  bs.forEach(x=>$(x).disabled=false);verVia()};
+const verVia=()=>{$("via").textContent="Ahora usa: "+(via==="serie"?"Bluetooth clásico.":"Bluetooth de bajo consumo.");$("cambia").hidden=!(hayS&&hayB)};
+$("b").onclick=()=>imprimir(false);$("otra").onclick=()=>imprimir(true);
+$("cambia").onclick=()=>{via=via==="serie"?"ble":"serie";verVia();decir("Conexión cambiada. Pulsa Imprimir.")};
+verVia();
+const verAj=()=>document.querySelectorAll("[data-a]").forEach(x=>x.setAttribute("aria-pressed",String(Number(x.dataset.a)===aj)));
+document.querySelectorAll("[data-a]").forEach(x=>x.onclick=()=>{aj=Number(x.dataset.a);pon("ajuste",String(aj));verAj();decir("Ajuste "+aj+" elegido. Pulsa Imprimir.")});verAj();
+ver();addEventListener("hashchange",ver);
+if(!hayS&&!hayB){["b","otra","cambia"].forEach(x=>$(x).disabled=true);decir(isSecureContext?"Este navegador no puede usar Bluetooth. Abre la página con Google Chrome en la tablet Android.":"Esta página solo funciona desde una dirección https. No sirve abrir el archivo directamente.",true)}
+else if(!hayS)decir("Actualiza Chrome en Play Store: esta versión no admite la conexión que necesita la impresora.",true);
+</script></body></html>
