@@ -9,12 +9,15 @@ section{margin-bottom:22px}.cop{display:flex;gap:8px;align-items:center;margin-t
 input{font:inherit;text-align:center;width:80px;min-height:48px;padding:8px 12px;border-radius:10px;border:1px solid #777;background:#fff;color:#14171a}
 #b{position:sticky;bottom:10px;box-shadow:0 4px 18px #000}button{font:inherit;font-size:20px;font-weight:700;width:100%;min-height:60px;margin-top:18px;border:0;border-radius:12px;background:#F66C18;color:#14171a}
 button:disabled{opacity:.55}:focus-visible{outline:3px solid #fff;outline-offset:2px}
-#todas{background:transparent;color:#fff;border:2px solid #777;font-size:17px;min-height:50px;margin:0 0 16px}#st{min-height:3em;margin:16px 0}#st.mal{color:#ff9d94}.nota{color:#c9ced1;font-size:15px}
+.sec{background:transparent;color:#fff;border:2px solid #777;font-size:17px;min-height:50px;margin:0 0 16px}#st{min-height:3em;margin:16px 0}#st.mal{color:#ff9d94}.nota{color:#c9ced1;font-size:15px}.nota ol{padding-left:20px;margin:6px 0}summary{cursor:pointer;padding:10px 0}
 </style></head><body><main>
 <h1 id="t">Imprimir etiqueta</h1><div id="ls"></div>
 <button id="b" type="button">Imprimir</button><p id="st" role="status"></p>
-<button id="todas" type="button">Mi impresora no sale en la lista</button>
-<p class="nota">No emparejes la M110 en los ajustes de la tablet: se elige aquí, al pulsar Imprimir. Enciéndela y activa el Bluetooth y la ubicación de la tablet. Si Print Master está abierta, ciérrala: la impresora solo admite una conexión. Papel de 50 x 30 mm.</p>
+<button id="otra" type="button" class="sec">Volver a elegir la impresora</button>
+<section class="nota"><b>La primera vez</b><ol><li>En los ajustes de Bluetooth de la tablet, empareja la impresora (su nombre empieza por Q y sale en su pantalla). Si pide un código, prueba 0000 o 1234.</li><li>Vuelve aquí, pulsa Imprimir y elígela en la lista.</li></ol>
+<p>Cierra antes Print Master y la aplicación del PC: la impresora solo admite una conexión. Papel de 50 x 30 mm.</p></section>
+<details class="nota"><summary>No imprime</summary><p id="via"></p><button id="cambia" type="button" class="sec">Probar con la otra conexión</button></details>
+<p class="nota">Versión 4</p>
 </main><script>
 const $=i=>document.getElementById(i),pad=n=>String(n).padStart(2,"0"),wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fmt=d=>pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear(),hhmm=t=>{const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
@@ -54,30 +57,51 @@ function ver(){LS=leer();const pr=!LS.length;if(pr)LS=[{prod:"PRUEBA",tn:"Prueba
 const boton=()=>$("b").textContent="Imprimir ("+total()+")";
 function puntos(L){const c=drawLabel(L,1),d=c.getContext("2d").getImageData(8,0,384,240).data,o=new Uint8Array(48*240);
   for(let i=0;i<384*240;i++)if((d[i*4]+d[i*4+1]+d[i*4+2])/3<150)o[i>>3]|=128>>(i&7);return o}
-const SV=[0xff00,0xffe0,0xae30,"49535343-fe7d-4ae5-8fa9-9fafd205e455"];
-let dev=null,ch=null,todas=false;
-async function conectar(){
-  if(dev&&dev.gatt.connected&&ch)return;
-  if(!dev&&!todas&&navigator.bluetooth.getDevices){try{dev=(await navigator.bluetooth.getDevices())[0]||null;if(dev){decir("Conectando con "+(dev.name||"la impresora")+"…");const s=await Promise.race([dev.gatt.connect(),wait(4000).then(()=>{throw 0})]);ch=await(await s.getPrimaryService(0xff00)).getCharacteristic(0xff02);return}}catch(e){dev=null;ch=null}}
-  if(!dev)dev=await navigator.bluetooth.requestDevice(todas?{acceptAllDevices:true,optionalServices:SV}:{filters:[{namePrefix:"M"},{namePrefix:"Q"},{namePrefix:"P"},{services:[0xff00]}],optionalServices:SV});
+// Dos conexiones: "serie" (Bluetooth clásico, impresora emparejada en los ajustes) y "ble". Se recuerda la última que imprimió.
+const lee=k=>{try{return localStorage.getItem(k)}catch(e){return null}},pon=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const hayS=!!navigator.serial,hayB=!!navigator.bluetooth;
+let via=lee("via");if(!(via==="serie"&&hayS||via==="ble"&&hayB))via=hayS?"serie":"ble";
+let port=null,dev=null,ch=null,rx=[],aviso="";
+const FIN="26,15,12",CAN="26,11,184";
+const oye=u=>{rx.push(...u);if(rx.length>400)rx=rx.slice(-200)};
+async function respuesta(ms){for(const t=Date.now();Date.now()-t<ms;await wait(60)){const s=","+rx.join(",")+",";if(s.includes(","+FIN+","))return"fin";if(s.includes(","+CAN+","))return"cancelada"}return""}
+async function abreSerie(nueva){
+  aviso="";
+  if(nueva&&port){const p=port;port=null;try{await p.forget()}catch(e){}}
+  if(!port&&!nueva)port=(await navigator.serial.getPorts())[0]||null;
+  if(!port)port=await navigator.serial.requestPort();
+  if(port.writable)return;
+  decir("Conectando con la impresora…");
+  for(let k=0;;k++){try{await port.open({baudRate:115200,bufferSize:4096});break}catch(e){if(k===2)throw e;await wait(1500)}}
+  const r=port.readable.getReader();(async()=>{try{for(;;){const{value,done}=await r.read();if(done)break;oye(value)}}catch(e){}finally{r.releaseLock()}})();await wait(400)}
+async function abreBle(nueva){
+  if(nueva){dev=null;ch=null}if(dev&&dev.gatt.connected&&ch)return;
+  if(!dev)dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"Q"},{namePrefix:"M110"},{namePrefix:"Phomemo"},{services:[0xff00]}],optionalServices:[0xff00]});
   decir("Conectando con "+(dev.name||"la impresora")+"…");
-  for(let k=0;;k++){try{const g=await dev.gatt.connect();await wait(200);ch=null;
-      for(const u of SV){let s;try{s=await g.getPrimaryService(u)}catch(e){if(e.name!=="NotFoundError")throw e;continue}try{ch=await s.getCharacteristic(0xff02)}catch(e){ch=(await s.getCharacteristics()).find(c=>c.properties.writeWithoutResponse||c.properties.write)||null}if(ch)return}
-      throw new Error((dev.name||"Ese aparato")+" no parece una M110")}catch(e){ch=null;if(k===2){dev=null;throw e}await wait(1200)}}}
-const env=a=>{const u=Uint8Array.from(a);return ch.properties.writeWithoutResponse?ch.writeValueWithoutResponse(u):ch.writeValueWithResponse(u)};
+  for(let k=0;;k++){try{const s=await(await dev.gatt.connect()).getPrimaryService(0xff00);ch=await s.getCharacteristic(0xff02);
+      try{const n=await s.getCharacteristic(0xff03);n.addEventListener("characteristicvaluechanged",e=>oye(new Uint8Array(e.target.value.buffer)));await n.startNotifications();aviso=""}catch(e){aviso=e.message}
+      await wait(300);return}catch(e){ch=null;if(k===2)throw e;await wait(1200)}}}
+async function manda(u){
+  if(via==="serie"){const w=port.writable.getWriter();try{for(let i=0;i<u.length;i+=1024)await w.write(u.slice(i,i+1024))}finally{w.releaseLock()}return}
+  for(let i=0;i<u.length;i+=128){const c=u.slice(i,i+128);if(ch.properties.write)await ch.writeValueWithResponse(c);else{await ch.writeValueWithoutResponse(c);await wait(20)}}}
 async function una(p){
-  for(const c of[[27,78,13,5],[27,78,4,10],[31,17,10]]){await env(c);await wait(30)}   // velocidad, intensidad, papel con separación
-  await env([29,118,48,0,48,0,240,0]);
-  for(let i=0;i<p.length;i+=128){await env(p.subarray(i,i+128));await wait(20)}
-  await wait(300);await env([31,240,5,0,31,240,3,0]);await wait(3200)}
+  rx=[];for(const c of[[27,78,13,5],[27,78,4,10],[31,17,10]]){await manda(Uint8Array.from(c));await wait(40)}   // velocidad, intensidad, papel con separación
+  const t=new Uint8Array(8+p.length);t.set([29,118,48,0,48,0,240,0]);t.set(p,8);await manda(t);
+  await wait(300);await manda(Uint8Array.from([31,240,5,0,31,240,3,0]));const r=await respuesta(6000);if(r==="cancelada")throw new Error("la impresora ha cancelado la etiqueta (revisa papel y tapa)");await wait(400);return r}
 const decir=(t,mal)=>{$("st").textContent=t;$("st").className=mal?"mal":""};
-const imprimir=async t=>{todas=t;if(t){dev=null;ch=null}$("todas").disabled=true;
-
-  const n=total();$("b").disabled=true;let i=0;
-  try{await conectar();for(const l of LS){const p=puntos(l),k=l.n;for(let c=0;c<k;c++){decir("Imprimiendo "+(i+1)+" de "+n+": "+l.prod);await una(p);i++}}decir(n===1?"Etiqueta enviada a la impresora.":n+" etiquetas enviadas a la impresora.")}
-  catch(e){decir(e.name==="NotFoundError"?"No se ha elegido ninguna impresora. Si no sale en la lista, apágala y enciéndela, cierra Print Master y prueba el botón de abajo.":"No se pudo imprimir"+(i?" (enviadas "+i+" de "+n+")":"")+". Comprueba que la M110 está encendida y cerca, y vuelve a intentarlo. Detalle: "+e.message,true)}
-  $("b").disabled=$("todas").disabled=false};
-$("b").onclick=()=>imprimir(false);$("todas").onclick=()=>imprimir(true);
+const imprimir=async nueva=>{const bs=["b","otra","cambia"];bs.forEach(x=>$(x).disabled=true);
+  const n=total();let i=0,ok=0;
+  try{await(via==="serie"?abreSerie(nueva):abreBle(nueva));
+    for(const l of LS){const p=puntos(l),k=l.n;for(let c=0;c<k;c++){decir("Imprimiendo "+(i+1)+" de "+n+": "+l.prod);if(await una(p))ok++;i++}}
+    if(ok){pon("via",via);decir(ok===n?(n===1?"Etiqueta impresa.":n+" etiquetas impresas."):"Impresas "+ok+" de "+n+". Comprueba las que han salido.",ok<n)}
+    else decir("Se han enviado los datos, pero la impresora no ha contestado. Si no ha salido la etiqueta, abre «No imprime» y prueba la otra conexión."+(aviso?" Detalle: "+aviso:""),true)}
+  catch(e){const s=via==="serie";decir(e.name==="NotFoundError"?(s?"No se ha elegido la impresora. Si la lista está vacía, emparéjala antes en los ajustes de Bluetooth de la tablet.":"No se ha elegido ninguna impresora."):"No se pudo imprimir"+(i?" (enviadas "+i+" de "+n+")":"")+". Apaga y enciende la impresora, comprueba que no la usa otro aparato y vuelve a intentarlo. Detalle: "+e.name+": "+e.message,true);if(s){const p=port;if(p)try{await p.close()}catch(z){}}}
+  bs.forEach(x=>$(x).disabled=false);verVia()};
+const verVia=()=>{$("via").textContent="Ahora usa: "+(via==="serie"?"Bluetooth clásico.":"Bluetooth de bajo consumo.");$("cambia").hidden=!(hayS&&hayB)};
+$("b").onclick=()=>imprimir(false);$("otra").onclick=()=>imprimir(true);
+$("cambia").onclick=()=>{via=via==="serie"?"ble":"serie";verVia();decir("Conexión cambiada. Pulsa Imprimir.")};
+verVia();
 ver();addEventListener("hashchange",ver);
-if(!navigator.bluetooth){$("b").disabled=$("todas").disabled=true;decir(isSecureContext?"Este navegador no puede usar Bluetooth. Abre la página con Google Chrome en la tablet Android.":"Esta página solo funciona desde una dirección https. No sirve abrir el archivo directamente.",true)}
+if(!hayS&&!hayB){["b","otra","cambia"].forEach(x=>$(x).disabled=true);decir(isSecureContext?"Este navegador no puede usar Bluetooth. Abre la página con Google Chrome en la tablet Android.":"Esta página solo funciona desde una dirección https. No sirve abrir el archivo directamente.",true)}
+else if(!hayS)decir("Actualiza Chrome en Play Store: esta versión no admite la conexión que necesita la impresora.",true);
 </script></body></html>
